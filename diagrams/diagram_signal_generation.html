@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal Generation — Manual vs. Learned</title>
+<style>
+html { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background-color:rgba(255,255,255,.15); border-radius:10px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color:rgba(255,255,255,.3); }
+body {
+  --bg:#0c0b09; --bg2:#1a1714; --ink:#f0ede6; --ink2:#b8b4aa; --ink3:#888580;
+  --bdr:rgba(255,255,255,.10);
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--bg); color:var(--ink);
+  margin:0; padding:28px 32px 32px;
+}
+body.light { --bg:#f5f3ef; --bg2:#ffffff; --ink:#1a1714; --ink2:#44403c; --ink3:#78716c; --bdr:rgba(0,0,0,.12); }
+.theme-btn { position:fixed; top:16px; right:18px; z-index:999; width:38px; height:38px; border-radius:50%; border:1.5px solid var(--bdr); background:var(--bg2); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:18px; transition:all .2s; }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
+
+<div style="display:flex;align-items:center;gap:0;margin-bottom:24px;min-width:900px;">
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#7B35CC,#DB2777,#EA580C);opacity:.65;"></div>
+  <span style="font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);padding:0 18px;white-space:nowrap;">SIGNAL GENERATION · MANUAL THRESHOLD vs. FORWARD-RETURN LABELS</span>
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#EA580C,#DB2777,#7B35CC);opacity:.65;"></div>
+</div>
+
+<div style="width:100%;max-width:1100px;margin:0 auto;">
+<svg viewBox="0 0 1040 430" width="100%" style="display:block;" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-gr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-or" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<!-- ===== LEFT: MANUAL STRATEGY ===== -->
+<rect x="20" y="20" width="470" height="400" rx="12" fill="rgba(217,119,6,.04)" stroke="rgba(217,119,6,.25)" stroke-width="1.5"/>
+<text x="255" y="46" font-family="DM Mono,monospace" font-size="11" fill="#fcd34d" letter-spacing=".14em" text-anchor="middle">MANUAL STRATEGY — EXPERT THRESHOLD ENGINE</text>
+
+<!-- Three indicator input boxes -->
+<!-- EMA Ratio box -->
+<rect x="44" y="62" width="128" height="52" rx="8" fill="rgba(37,99,235,.12)" stroke="#2563EB" stroke-width="1.5"/>
+<text x="108" y="82" font-family="DM Mono,monospace" font-size="10" fill="#93c5fd" text-anchor="middle">EMA Ratio</text>
+<text x="108" y="97" font-family="DM Mono,monospace" font-size="9" fill="#60a5fa" text-anchor="middle">Price / EMA(10)</text>
+<text x="108" y="110" font-family="DM Mono,monospace" font-size="9" fill="#60a5fa" text-anchor="middle">trend indicator</text>
+
+<!-- BBP box -->
+<rect x="196" y="62" width="128" height="52" rx="8" fill="rgba(5,150,105,.12)" stroke="#059669" stroke-width="1.5"/>
+<text x="260" y="82" font-family="DM Mono,monospace" font-size="10" fill="#6ee7b7" text-anchor="middle">BBP / %B</text>
+<text x="260" y="97" font-family="DM Mono,monospace" font-size="9" fill="#34d399" text-anchor="middle">(P−LB)/(UB−LB)</text>
+<text x="260" y="110" font-family="DM Mono,monospace" font-size="9" fill="#34d399" text-anchor="middle">volatility position</text>
+
+<!-- RSI box -->
+<rect x="348" y="62" width="128" height="52" rx="8" fill="rgba(139,92,246,.12)" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="412" y="82" font-family="DM Mono,monospace" font-size="10" fill="#d8b4fe" text-anchor="middle">RSI(14)</text>
+<text x="412" y="97" font-family="DM Mono,monospace" font-size="9" fill="#a855f7" text-anchor="middle">100−100/(1+RS)</text>
+<text x="412" y="110" font-family="DM Mono,monospace" font-size="9" fill="#a855f7" text-anchor="middle">momentum strength</text>
+
+<!-- Arrows from indicators to logic gate -->
+<path d="M 108 114 L 108 148" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+<path d="M 260 114 L 260 148" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+<path d="M 412 114 L 412 148" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+<!-- AND Logic gate box -->
+<rect x="44" y="155" width="432" height="80" rx="8" fill="rgba(217,119,6,.1)" stroke="#D97706" stroke-width="1.5"/>
+<text x="260" y="178" font-family="DM Mono,monospace" font-size="11" fill="#fcd34d" text-anchor="middle">Boolean AND Threshold Intersection</text>
+<text x="260" y="198" font-family="DM Mono,monospace" font-size="9.5" fill="#f59e0b" text-anchor="middle">LONG:  EMA &lt; θ_E  ∧  BBP &lt; θ_B  ∧  RSI &lt; θ_R</text>
+<text x="260" y="214" font-family="DM Mono,monospace" font-size="9.5" fill="#f59e0b" text-anchor="middle">SHORT: EMA &gt; θ_E′ ∧  BBP &gt; θ_B′ ∧  RSI &gt; θ_R′</text>
+<text x="260" y="228" font-family="DM Mono,monospace" font-size="9" fill="rgba(251,191,36,.6)" text-anchor="middle">Conservative: ALL must agree → fewer but higher-confidence signals</text>
+
+<!-- Output signals -->
+<path d="M 155 235 L 155 272" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+<path d="M 260 235 L 260 272" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+<path d="M 365 235 L 365 272" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+<!-- Three output signal boxes -->
+<rect x="88" y="278" width="110" height="38" rx="6" fill="rgba(52,211,153,.12)" stroke="#34d399" stroke-width="1.5"/>
+<text x="143" y="295" font-family="DM Mono,monospace" font-size="10" fill="#6ee7b7" text-anchor="middle">Long (+1000)</text>
+<text x="143" y="309" font-family="DM Mono,monospace" font-size="8" fill="#34d399" text-anchor="middle">oversold region</text>
+
+<rect x="210" y="278" width="100" height="38" rx="6" fill="rgba(136,133,128,.12)" stroke="rgba(136,133,128,.4)" stroke-width="1.5"/>
+<text x="260" y="295" font-family="DM Mono,monospace" font-size="10" fill="var(--ink3)" text-anchor="middle">Hold (0)</text>
+<text x="260" y="309" font-family="DM Mono,monospace" font-size="8" fill="var(--ink3)" text-anchor="middle">ambiguous</text>
+
+<rect x="322" y="278" width="110" height="38" rx="6" fill="rgba(239,68,68,.12)" stroke="rgba(239,68,68,.5)" stroke-width="1.5"/>
+<text x="377" y="295" font-family="DM Mono,monospace" font-size="10" fill="#fca5a5" text-anchor="middle">Short (−1000)</text>
+<text x="377" y="309" font-family="DM Mono,monospace" font-size="8" fill="#f87171" text-anchor="middle">overbought region</text>
+
+<!-- Thresholds note -->
+<rect x="44" y="332" width="432" height="62" rx="8" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.08)" stroke-width="1"/>
+<text x="260" y="352" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)" text-anchor="middle">Lookback windows: EMA=10, BBP=20, RSI=14</text>
+<text x="260" y="368" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)" text-anchor="middle">Thresholds tuned iteratively on in-sample data (2008–2009)</text>
+<text x="260" y="384" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)" text-anchor="middle">No model: deterministic rule, same output every run</text>
+
+<!-- ===== RIGHT: STRATEGY LEARNER ===== -->
+<rect x="550" y="20" width="470" height="400" rx="12" fill="rgba(234,88,12,.04)" stroke="rgba(234,88,12,.3)" stroke-width="1.5"/>
+<text x="785" y="46" font-family="DM Mono,monospace" font-size="11" fill="#fdba74" letter-spacing=".14em" text-anchor="middle">★  STRATEGY LEARNER — FORWARD-RETURN SUPERVISION</text>
+
+<!-- Same 3 indicators but lighter -->
+<rect x="574" y="62" width="128" height="40" rx="8" fill="rgba(37,99,235,.08)" stroke="rgba(37,99,235,.4)" stroke-width="1.2"/>
+<text x="638" y="79" font-family="DM Mono,monospace" font-size="10" fill="rgba(147,197,253,.7)" text-anchor="middle">EMA Ratio</text>
+<text x="638" y="96" font-family="DM Mono,monospace" font-size="9" fill="rgba(96,165,250,.6)" text-anchor="middle">feature x₁</text>
+
+<rect x="726" y="62" width="118" height="40" rx="8" fill="rgba(5,150,105,.08)" stroke="rgba(5,150,105,.4)" stroke-width="1.2"/>
+<text x="785" y="79" font-family="DM Mono,monospace" font-size="10" fill="rgba(110,231,183,.7)" text-anchor="middle">BBP / %B</text>
+<text x="785" y="96" font-family="DM Mono,monospace" font-size="9" fill="rgba(52,211,153,.6)" text-anchor="middle">feature x₂</text>
+
+<rect x="868" y="62" width="128" height="40" rx="8" fill="rgba(139,92,246,.08)" stroke="rgba(139,92,246,.4)" stroke-width="1.2"/>
+<text x="932" y="79" font-family="DM Mono,monospace" font-size="10" fill="rgba(216,180,254,.7)" text-anchor="middle">RSI(14)</text>
+<text x="932" y="96" font-family="DM Mono,monospace" font-size="9" fill="rgba(168,85,247,.6)" text-anchor="middle">feature x₃</text>
+
+<!-- Arrow from indicators to label gen -->
+<path d="M 785 102 L 785 138" stroke="rgba(255,255,255,.25)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+<!-- Label Generation box (key novel part) -->
+<rect x="574" y="145" width="422" height="105" rx="8" fill="rgba(234,88,12,.1)" stroke="#EA580C" stroke-width="2"/>
+<text x="785" y="166" font-family="DM Mono,monospace" font-size="11" fill="#fdba74" text-anchor="middle">★ N-Day Forward Return Label Generation</text>
+
+<text x="585" y="186" font-family="DM Mono,monospace" font-size="9.5" fill="#f97316">ret_d = price[d + N] / price[d] − 1</text>
+<text x="585" y="202" font-family="DM Mono,monospace" font-size="9.5" fill="var(--ink2)">y_d = +1  if ret_d &gt; Y_buy   (tuned threshold)</text>
+<text x="585" y="217" font-family="DM Mono,monospace" font-size="9.5" fill="var(--ink2)">y_d = −1  if ret_d &lt; Y_sell  (tuned threshold)</text>
+<text x="585" y="232" font-family="DM Mono,monospace" font-size="9.5" fill="var(--ink2)">y_d =  0  otherwise (flat / neutral)</text>
+<text x="785" y="243" font-family="DM Mono,monospace" font-size="8.5" fill="rgba(251,146,60,.7)" text-anchor="middle">Hyperparams: N, Y_buy, Y_sell — all tunable, jointly coupled</text>
+
+<!-- Arrow from label gen to ensemble -->
+<path d="M 785 250 L 785 285" stroke="#EA580C" stroke-width="2" fill="none" marker-end="url(#ah-or)"/>
+
+<!-- Ensemble training box -->
+<rect x="574" y="292" width="422" height="58" rx="8" fill="rgba(234,88,12,.07)" stroke="rgba(234,88,12,.3)" stroke-width="1.5"/>
+<text x="785" y="312" font-family="DM Mono,monospace" font-size="10" fill="#fdba74" text-anchor="middle">Temporal BagLearner Training</text>
+<text x="785" y="328" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)" text-anchor="middle">Input: (x₁,x₂,x₃, y) pairs · B bags × bag_size consecutive days</text>
+<text x="785" y="343" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)" text-anchor="middle">Each tree: random feature split + median split value</text>
+
+<!-- Arrow to inference -->
+<path d="M 785 350 L 785 375" stroke="rgba(255,255,255,.3)" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+<!-- Inference box -->
+<rect x="574" y="380" width="422" height="32" rx="8" fill="rgba(52,211,153,.08)" stroke="rgba(52,211,153,.3)" stroke-width="1.5"/>
+<text x="785" y="395" font-family="DM Mono,monospace" font-size="9.5" fill="#6ee7b7" text-anchor="middle">Inference: predict label per day → convert to trade orders</text>
+<text x="785" y="409" font-family="DM Mono,monospace" font-size="9" fill="rgba(52,211,153,.6)" text-anchor="middle">ŷ = majority vote across all B tree predictions</text>
+
+</svg>
+</div>
+
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;margin-top:12px;border-top:1px solid var(--bdr);font-family:'DM Mono',monospace;font-size:11px;color:var(--ink3);min-width:900px;">
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#D97706;"></div>Manual (expert thresholds)</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#EA580C;"></div>★ Learner (forward-return labels)</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#2563EB;"></div>Shared feature: EMA Ratio</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#059669;"></div>Shared feature: BBP</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#7C3AED;"></div>Shared feature: RSI</div>
+  <span style="margin-left:auto;font-size:9px;color:var(--ink3);">meetdoshi.me · THE SIGNAL ENGINE</span>
+</div>
+
+<div id="tp" style="display:none;position:fixed;max-width:256px;background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;padding:10px 13px;font-size:10px;color:var(--ink2);line-height:1.7;z-index:200;pointer-events:none;font-family:'DM Mono',monospace;white-space:normal;word-break:break-word;box-shadow:0 8px 32px rgba(0,0,0,.5);"></div>
+<script>
+let dark = true;
+function toggleTheme() { dark = !dark; document.body.className = dark ? '' : 'light'; document.getElementById('themeBtn').textContent = dark ? '🌙' : '☀️'; }
+if (window.matchMedia('(prefers-color-scheme: light)').matches) toggleTheme();
+const tp = document.getElementById('tp'), PAD = 14;
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.style.cursor = 'default';
+  el.addEventListener('mouseenter', e => { tp.textContent = el.dataset.tip; tp.style.left = '-9999px'; tp.style.top = '-9999px'; tp.style.display = 'block'; });
+  el.addEventListener('mousemove', e => {
+    const tw = tp.offsetWidth, th = tp.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let left = e.clientX + PAD, top = e.clientY - th - PAD;
+    if (left + tw > vw - 8) left = e.clientX - tw - PAD;
+    if (top < 8) top = e.clientY + PAD;
+    if (left < 8) left = 8; if (left + tw > vw - 8) left = vw - tw - 8;
+    if (top < 8) top = 8; if (top + th > vh - 8) top = vh - th - 8;
+    tp.style.left = left + 'px'; tp.style.top = top + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tp.style.display = 'none'; });
+});
+</script>
+
+<script>
+(function(){
+  function updateAll(){
+    var svg = document.querySelector('svg');
+
+    // Scale legend proportionally to SVG shrinkage
+    if(svg && svg.viewBox && svg.viewBox.baseVal.width > 0){
+      var vbW = svg.viewBox.baseVal.width;
+      var renderedW = svg.getBoundingClientRect().width;
+      if(renderedW > 0){
+        var scale = Math.min(1, renderedW / vbW);
+        var lgd = document.querySelector('.lgd') || svg.nextElementSibling;
+        if(lgd){
+          lgd.style.fontSize = Math.max(8, 11 * scale).toFixed(1) + 'px';
+          lgd.style.gap      = Math.max(6, 14 * scale).toFixed(1) + 'px';
+        }
+      }
+    }
+
+    // body.scrollHeight shrinks correctly on resize
+    // documentElement.scrollHeight does NOT (it fills iframe viewport) — never use it
+    window.parent.postMessage({type:'iframeResize', h: document.body.scrollHeight + 4}, '*');
+  }
+
+  window.addEventListener('load', function(){ setTimeout(updateAll, 150); });
+  if(window.ResizeObserver){
+    new ResizeObserver(updateAll).observe(document.documentElement);
+  }
+})();
+</script>
+
+</body>
+</html>

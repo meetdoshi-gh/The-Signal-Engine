@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Signal Engine — System Architecture</title>
+<style>
+/* Modern thin scrollbar */
+html { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background-color:rgba(255,255,255,.15); border-radius:10px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color:rgba(255,255,255,.3); }
+
+body {
+  --bg:#0c0b09; --bg2:#1a1714; --ink:#f0ede6; --ink2:#b8b4aa; --ink3:#888580;
+  --bdr:rgba(255,255,255,.10); --sh:0 2px 8px rgba(0,0,0,.6);
+  /* Pipeline stage colors */
+  --data-bg:#0d1a2e; --data-bd:#2563EB; --data-h:#93c5fd; --data-s:#60a5fa;
+  --ind-bg:#0d261a;  --ind-bd:#059669;  --ind-h:#6ee7b7; --ind-s:#34d399;
+  --man-bg:#1f1a07;  --man-bd:#D97706;  --man-h:#fcd34d; --man-s:#f59e0b;
+  --ml-bg:#0f1f2e;   --ml-bd:#0284C7;  --ml-h:#7dd3fc;  --ml-s:#38bdf8;
+  --bag-bg:#2e1507;  --bag-bd:#EA580C; --bag-h:#fdba74;  --bag-s:#f97316;
+  --sim-bg:#2e0f1f;  --sim-bd:#DB2777; --sim-h:#f9a8d4;  --sim-s:#ec4899;
+  --out-bg:#1a0d2e;  --out-bd:#7B35CC; --out-h:#c090ff;  --out-s:#a070e8;
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--bg); color:var(--ink);
+  margin:0; padding:28px 32px 32px;
+  /* min-height:520px; */
+}
+body.light {
+  --bg:#f5f3ef; --bg2:#ffffff; --ink:#1a1714; --ink2:#44403c; --ink3:#78716c;
+  --bdr:rgba(0,0,0,.12); --sh:0 2px 8px rgba(0,0,0,.10);
+  --data-bg:#dbeafe; --data-bd:#1D4ED8; --data-h:#1e3a8a; --data-s:#3b82f6;
+  --ind-bg:#d1fae5;  --ind-bd:#047857; --ind-h:#064e3b; --ind-s:#10b981;
+  --man-bg:#fef3c7;  --man-bd:#B45309; --man-h:#78350f; --man-s:#d97706;
+  --ml-bg:#e0f2fe;   --ml-bd:#0369A1; --ml-h:#0c4a6e;  --ml-s:#0ea5e9;
+  --bag-bg:#ffedd5;  --bag-bd:#C2410C; --bag-h:#7c2d12; --bag-s:#f97316;
+  --sim-bg:#fce7f3;  --sim-bd:#BE185D; --sim-h:#831843; --sim-s:#ec4899;
+  --out-bg:#ede9fe;  --out-bd:#7C3AED; --out-h:#5b21b6; --out-s:#8b5cf6;
+}
+.theme-btn {
+  position:fixed; top:16px; right:18px; z-index:999;
+  width:38px; height:38px; border-radius:50%;
+  border:1.5px solid var(--bdr); background:var(--bg2);
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+  font-size:18px; transition:all .2s;
+}
+.theme-btn:hover { transform:scale(1.08); }
+.nd {
+  border-radius:10px; padding:12px 14px; border-width:1.5px; border-style:solid;
+  cursor:default; transition:transform .18s, box-shadow .18s;
+  min-width:140px; min-height:60px; box-sizing:border-box;
+}
+.nd:hover { transform:translateY(-2px); }
+.nd .lbl { font-family:'DM Mono',monospace; font-size:9px; letter-spacing:.18em; text-transform:uppercase; margin-bottom:3px; }
+.nd .ttl { font-family:'Syne',sans-serif; font-weight:700; font-size:14px; line-height:1.2; margin-bottom:2px; }
+.nd .sub { font-family:'DM Mono',monospace; font-size:10px; line-height:1.55; }
+.c-data { background:var(--data-bg); border-color:var(--data-bd); }
+.c-data .lbl,.c-data .sub { color:var(--data-s); }
+.c-data .ttl { color:var(--data-h); }
+.c-ind  { background:var(--ind-bg);  border-color:var(--ind-bd); }
+.c-ind  .lbl,.c-ind  .sub { color:var(--ind-s); }
+.c-ind  .ttl { color:var(--ind-h); }
+.c-man  { background:var(--man-bg);  border-color:var(--man-bd); }
+.c-man  .lbl,.c-man  .sub { color:var(--man-s); }
+.c-man  .ttl { color:var(--man-h); }
+.c-ml   { background:var(--ml-bg);   border-color:var(--ml-bd); }
+.c-ml   .lbl,.c-ml   .sub { color:var(--ml-s); }
+.c-ml   .ttl { color:var(--ml-h); }
+.c-bag  { background:var(--bag-bg);  border-color:var(--bag-bd); border-width:2.5px;
+          box-shadow:0 0 18px rgba(234,88,12,.35),0 0 40px rgba(234,88,12,.12); }
+.c-bag  .lbl,.c-bag  .sub { color:var(--bag-s); }
+.c-bag  .ttl { color:var(--bag-h); }
+.c-sim  { background:var(--sim-bg);  border-color:var(--sim-bd); }
+.c-sim  .lbl,.c-sim  .sub { color:var(--sim-s); }
+.c-sim  .ttl { color:var(--sim-h); }
+.c-out  { background:var(--out-bg);  border-color:var(--out-bd); }
+.c-out  .lbl,.c-out  .sub { color:var(--out-s); }
+.c-out  .ttl { color:var(--out-h); }
+.grad-bar { height:2px; border-radius:1px; background:linear-gradient(90deg,#7B35CC,#DB2777,#EA580C); opacity:.65; margin-bottom:4px; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
+
+<!-- Title row -->
+<div style="display:flex;align-items:center;gap:0;margin-bottom:24px;min-width:980px;">
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#7B35CC,#DB2777,#EA580C);opacity:.65;"></div>
+  <span style="font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);padding:0 18px;white-space:nowrap;">SYSTEM ARCHITECTURE · THE SIGNAL ENGINE</span>
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#EA580C,#DB2777,#7B35CC);opacity:.65;"></div>
+</div>
+
+<!-- Main pipeline SVG -->
+<div style="width:100%;max-width:1100px;margin:0 auto;">
+<svg viewBox="0 0 1060 390" width="100%" style="display:block;" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-or" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-pk" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#DB2777" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<!-- ── ROW 1: Data source → Indicator layer ── -->
+
+<!-- Data Source node: x=30, y=80, w=140, h=78 -->
+<g class="c-data nd" data-tip="Historical OHLCV price data for the target equity symbol. Retrieved for an extended window (30 days prior to training start) to allow indicator warm-up without boundary gaps.">
+  <foreignObject x="30" y="80" width="140" height="78">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-data" style="height:100%;box-sizing:border-box;">
+      <div class="grad-bar"></div>
+      <div class="lbl">Input</div>
+      <div class="ttl">Price Data</div>
+      <div class="sub">OHLCV · Symbol · Date Range</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Indicator Suite node: x=230, y=50, w=170, h=138 -->
+<g class="c-ind nd" data-tip="Five technical indicators computed from raw prices. EMA Ratio (trend), BBP (volatility-normalized position), RSI (momentum), ROC (rate of change), CCI (price vs. mean deviation). Each has a configurable lookback window.">
+  <foreignObject x="230" y="50" width="170" height="138">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-ind" style="height:100%;box-sizing:border-box;">
+      <div class="grad-bar"></div>
+      <div class="lbl">Feature Layer</div>
+      <div class="ttl">Indicator Suite</div>
+      <div class="sub">EMA Ratio&#10;BBP / %B&#10;RSI&#10;ROC · CCI (supplemental)</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Arrow: Price Data → Indicator Suite -->
+<!-- From right of data (170, 119) → left of indicator (230, 119) CLEAR -->
+<path d="M 170 119 L 229 119" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+<!-- ── FORK: two paths from indicator suite ── -->
+<!-- Manual path arrow: from right of indicator (400, 90) → Manual Strategy (450, 80) -->
+<!-- ML path arrow: from right of indicator (400, 139) → Label Gen (450, 230) -->
+
+<!-- Fork dot at (400, 119) -->
+<circle cx="400" cy="119" r="4" fill="rgba(255,255,255,.3)"/>
+
+<!-- Manual path: indicator right (400, 119) → up to y=90 → manual node left (450, 90) -->
+<!--
+  Arrow: Indicator → Manual Strategy
+  Route: Indicator right (400,119) → up corner (420,119) → (420,90) → Manual left (450,90)
+  VERIFIED: x=420 is right of indicator right=400; no nodes at x=400-450, y=90. CLEAR.
+-->
+<path d="M 400 119 L 420 119 L 420 90 L 449 90" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+<!-- ML path: indicator right (400, 119) → down to y=260 → Label Gen left (450, 260) -->
+<!--
+  Arrow: Indicator → Label Generation
+  Route: Indicator right (400,119) → down (400,260) → Label Gen left (450,260)
+  VERIFIED: x=400 is between indicator and Label Gen; y=260 is below all nodes in col 1. CLEAR.
+-->
+<path d="M 400 119 L 400 260 L 449 260" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+<!-- ── MANUAL STRATEGY PATH (top row) ── -->
+<!-- Manual Strategy node: x=450, y=55, w=155, h=78 -->
+<g class="c-man nd" data-tip="Rule-based signal engine. Generates Long/Short/Flat signals by requiring all three indicators to simultaneously confirm an extreme condition — oversold region triggers Long, overbought region triggers Short, otherwise Hold. No training required.">
+  <foreignObject x="450" y="55" width="155" height="78">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-man" style="height:100%;box-sizing:border-box;">
+      <div class="lbl">Manual Path</div>
+      <div class="ttl">Rule Engine</div>
+      <div class="sub">Threshold intersection&#10;EMA ∧ BBP ∧ RSI logic</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- ── ML STRATEGY PATH (bottom rows) ── -->
+<!-- Label Generation node: x=450, y=225, w=155, h=78 -->
+<g class="c-ml nd" data-tip="Generates training labels from N-day forward returns. ret_d = price[d+N]/price[d] − 1. Label = +1 if ret_d > Y_buy, −1 if ret_d < Y_sell, 0 otherwise. Transforms strategy problem into 3-class supervised classification.">
+  <foreignObject x="450" y="225" width="155" height="78">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-ml" style="height:100%;box-sizing:border-box;">
+      <div class="lbl">ML Path — Step 1</div>
+      <div class="ttl">Label Generation</div>
+      <div class="sub">N-day fwd return&#10;→ Long/Short/Flat class</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Temporal BagLearner (key novel component): x=660, y=225, w=160, h=78 -->
+<g class="c-bag nd" data-tip="[KEY CONTRIBUTION] Temporal Bag Aggregator of Random Trees. Each of B trees trains on a distinct consecutive-slice temporal bag — a contiguous window of trading days — NOT a random bootstrap sample. This prevents look-ahead leakage in time-series training data. Ensemble prediction = majority vote.">
+  <foreignObject x="660" y="225" width="160" height="78">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-bag" style="height:100%;box-sizing:border-box;">
+      <div class="lbl">ML Path — Step 2 ★</div>
+      <div class="ttl">Temporal BagLearner</div>
+      <div class="sub">Consec-slice bags (no leakage)&#10;Majority-vote ensemble</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Arrow: Label Gen → Temporal BagLearner -->
+<!-- From right of LabelGen (605, 264) → left of BagLearner (660, 264) CLEAR -->
+<path d="M 605 264 L 659 264" stroke="#EA580C" stroke-width="2" fill="none" marker-end="url(#ah-or)"/>
+
+<!-- ── SHARED: Both paths → Market Simulator ── -->
+<!-- Market Simulator: x=870, y=140, w=155, h=108 -->
+<g class="c-sim nd" data-tip="Converts trade orders to portfolio value time-series. Applies commission per trade and fractional market impact. Adjusted price = V·p + (V·p·impact + commission)·direction. Supports re-evaluation at friction-adjusted prices before final order execution.">
+  <foreignObject x="870" y="140" width="155" height="108">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-sim" style="height:100%;box-sizing:border-box;">
+      <div class="grad-bar"></div>
+      <div class="lbl">Simulation Layer</div>
+      <div class="ttl">Market Simulator</div>
+      <div class="sub">Commission + Impact&#10;Portfolio value&#10;time-series output</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Arrow: Manual Strategy → Market Simulator top-path -->
+<!--
+  Route: Manual right (605, 94) → x=700 (clear corridor) → y=175 → Simulator left (870, 175)
+  VERIFIED: x=700 corridor: right of Manual (605), left of BagLearner (660). 
+  Wait — 700 > 660 which is the left of BagLearner. BagLearner x=660-820, y=225-303.
+  At y=175 (above BagLearner top y=225): CLEAR at x=700-870. CLEAR.
+-->
+<path d="M 605 94 L 840 94 L 840 175 L 869 175" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+<!-- Arrow: Temporal BagLearner → Market Simulator -->
+<!--
+  Route: BagLearner right (820, 264) → x=845 corridor → y=220 → Simulator left (870, 220)
+  VERIFIED: At x=845, moving from y=264 to y=220: no nodes between BagLearner right (820) and Simulator left (870). CLEAR.
+-->
+<path d="M 820 264 L 845 264 L 845 220 L 869 220" stroke="#EA580C" stroke-width="2" fill="none" marker-end="url(#ah-or)"/>
+
+<!-- Output node: x=870, y=305, w=155, h=70 -->
+<g class="c-out nd" data-tip="Evaluation metrics computed from portfolio value time-series. Cumulative return, mean daily return, standard deviation of daily returns, Sharpe ratio. Compared against buy-and-hold benchmark and Theoretically Optimal Strategy (TOS) oracle.">
+  <foreignObject x="870" y="305" width="155" height="70">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-out" style="height:100%;box-sizing:border-box;">
+      <div class="lbl">Evaluation</div>
+      <div class="ttl">Portfolio Metrics</div>
+      <div class="sub">CR · Sharpe · Mean/Std DR</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- Arrow: Market Simulator → Portfolio Metrics -->
+<!-- From bottom of Simulator (947, 248) → top of Portfolio Metrics (947, 305) CLEAR -->
+<path d="M 947 248 L 947 304" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+<!-- TOS Oracle node (supplemental, right column): x=450, y=330, w=155, h=55 -->
+<g class="c-out nd" data-tip="Theoretically Optimal Strategy: uses next-day actual closing price to decide trade direction. Establishes oracle performance ceiling. Not a deployable strategy — used only to bound the achievable alpha and frame the performance gap.">
+  <foreignObject x="450" y="330" width="155" height="55">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="nd c-out" style="height:100%;box-sizing:border-box;">
+      <div class="lbl">Oracle Baseline</div>
+      <div class="ttl">TOS (Upper Bound)</div>
+    </div>
+  </foreignObject>
+</g>
+
+<!-- TOS dashed arrow to Simulator -->
+<!--
+  Route: TOS right (605, 357) → x=840 → up to y=248 → Simulator bottom area
+  At x=840, between BagLearner right (820) and Simulator left (870): clear vertical corridor.
+-->
+<path d="M 605 357 L 840 357 L 840 248" stroke="rgba(255,255,255,.2)" stroke-width="1.4" stroke-dasharray="5,4" fill="none" marker-end="url(#ah)"/>
+
+<!-- Row labels -->
+<text x="44" y="44" font-family="DM Mono,monospace" font-size="9" fill="rgba(255,255,255,.28)" letter-spacing="0.18em" text-anchor="start">DATA</text>
+<text x="234" y="44" font-family="DM Mono,monospace" font-size="9" fill="rgba(255,255,255,.28)" letter-spacing="0.18em" text-anchor="start">FEATURES</text>
+<text x="454" y="44" font-family="DM Mono,monospace" font-size="9" fill="rgba(255,255,255,.28)" letter-spacing="0.18em" text-anchor="start">STRATEGIES</text>
+<text x="664" y="210" font-family="DM Mono,monospace" font-size="9" fill="rgba(255,255,255,.28)" letter-spacing="0.18em" text-anchor="start">ENSEMBLE</text>
+<text x="874" y="128" font-family="DM Mono,monospace" font-size="9" fill="rgba(255,255,255,.28)" letter-spacing="0.18em" text-anchor="start">SIMULATION</text>
+
+</svg>
+</div>
+
+<!-- Legend -->
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;margin-top:12px;border-top:1px solid var(--bdr);font-family:'DM Mono',monospace;font-size:11px;color:var(--ink3);min-width:980px;">
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#2563EB;"></div>Price Data</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#059669;"></div>Indicator Features</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#D97706;"></div>Manual Strategy</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#0284C7;"></div>ML Pipeline</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#EA580C;"></div>★ Temporal BagLearner (key contribution)</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#DB2777;"></div>Market Simulator</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#7B35CC;"></div>Evaluation / Oracle</div>
+  <span style="margin-left:auto;font-size:9px;color:var(--ink3);">meetdoshi.me · THE SIGNAL ENGINE</span>
+</div>
+
+<!-- Intelligent tooltip -->
+<div id="tp" style="display:none;position:fixed;max-width:256px;background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;padding:10px 13px;font-size:10px;color:var(--ink2);line-height:1.7;z-index:200;pointer-events:none;font-family:'DM Mono',monospace;white-space:normal;word-break:break-word;box-shadow:0 8px 32px rgba(0,0,0,.5);"></div>
+
+<script>
+let dark = true;
+function toggleTheme() {
+  dark = !dark;
+  document.body.className = dark ? '' : 'light';
+  document.getElementById('themeBtn').textContent = dark ? '🌙' : '☀️';
+}
+if (window.matchMedia('(prefers-color-scheme: light)').matches) toggleTheme();
+
+const tp = document.getElementById('tp');
+const PAD = 14;
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.style.cursor = 'default';
+  el.addEventListener('mouseenter', e => {
+    tp.textContent = el.dataset.tip;
+    tp.style.left = '-9999px'; tp.style.top = '-9999px'; tp.style.display = 'block';
+  });
+  el.addEventListener('mousemove', e => {
+    const tw = tp.offsetWidth, th = tp.offsetHeight;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = e.clientX + PAD, top = e.clientY - th - PAD;
+    if (left + tw > vw - 8) left = e.clientX - tw - PAD;
+    if (top < 8) top = e.clientY + PAD;
+    if (left < 8) left = 8;
+    if (left + tw > vw - 8) left = vw - tw - 8;
+    if (top < 8) top = 8;
+    if (top + th > vh - 8) top = vh - th - 8;
+    tp.style.left = left + 'px'; tp.style.top = top + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tp.style.display = 'none'; });
+});
+</script>
+
+<script>
+(function(){
+  function updateAll(){
+    var svg = document.querySelector('svg');
+
+    // Scale legend proportionally to SVG shrinkage
+    if(svg && svg.viewBox && svg.viewBox.baseVal.width > 0){
+      var vbW = svg.viewBox.baseVal.width;
+      var renderedW = svg.getBoundingClientRect().width;
+      if(renderedW > 0){
+        var scale = Math.min(1, renderedW / vbW);
+        var lgd = document.querySelector('.lgd') || svg.nextElementSibling;
+        if(lgd){
+          lgd.style.fontSize = Math.max(8, 11 * scale).toFixed(1) + 'px';
+          lgd.style.gap      = Math.max(6, 14 * scale).toFixed(1) + 'px';
+        }
+      }
+    }
+
+    // body.scrollHeight shrinks correctly on resize
+    // documentElement.scrollHeight does NOT (it fills iframe viewport) — never use it
+    window.parent.postMessage({type:'iframeResize', h: document.body.scrollHeight + 4}, '*');
+  }
+
+  window.addEventListener('load', function(){ setTimeout(updateAll, 150); });
+  if(window.ResizeObserver){
+    new ResizeObserver(updateAll).observe(document.documentElement);
+  }
+})();
+</script>
+
+</body>
+</html>

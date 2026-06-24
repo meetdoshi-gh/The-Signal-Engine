@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Temporal Bagging — Leakage vs. Safe Sampling</title>
+<style>
+html { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background-color:rgba(255,255,255,.15); border-radius:10px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color:rgba(255,255,255,.3); }
+body {
+  --bg:#0c0b09; --bg2:#1a1714; --ink:#f0ede6; --ink2:#b8b4aa; --ink3:#888580;
+  --bdr:rgba(255,255,255,.10);
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--bg); color:var(--ink);
+  margin:0; padding:28px 32px 32px;
+}
+body.light {
+  --bg:#f5f3ef; --bg2:#ffffff; --ink:#1a1714; --ink2:#44403c; --ink3:#78716c;
+  --bdr:rgba(0,0,0,.12);
+}
+.theme-btn {
+  position:fixed; top:16px; right:18px; z-index:999;
+  width:38px; height:38px; border-radius:50%;
+  border:1.5px solid var(--bdr); background:var(--bg2);
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+  font-size:18px; transition:all .2s;
+}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
+
+<div style="display:flex;align-items:center;gap:0;margin-bottom:24px;min-width:900px;">
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#7B35CC,#DB2777,#EA580C);opacity:.65;"></div>
+  <span style="font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);padding:0 18px;white-space:nowrap;">TEMPORAL BAGGING · LEAKAGE vs. SAFE SAMPLING</span>
+  <div style="flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,#EA580C,#DB2777,#7B35CC);opacity:.65;"></div>
+</div>
+
+<div style="width:100%;max-width:1100px;margin:0 auto;">
+<svg viewBox="0 0 1040 440" width="100%" style="display:block;" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-red" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ah-gr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+    <path d="M1,1 L7,4 L1,7" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<!-- ===== LEFT PANEL: Standard IID Bagging (BROKEN) ===== -->
+<!-- Panel background -->
+<rect x="20" y="20" width="470" height="400" rx="12" fill="rgba(239,68,68,.04)" stroke="rgba(239,68,68,.25)" stroke-width="1.5"/>
+<text x="255" y="48" font-family="DM Mono,monospace" font-size="11" fill="#f87171" letter-spacing=".18em" text-anchor="middle" text-transform="uppercase">❌  STANDARD IID BOOTSTRAP  —  TEMPORAL LEAKAGE</text>
+
+<!-- Timeline bar (left panel): y=80, x=40 to x=470 -->
+<rect x="40" y="78" width="430" height="22" rx="4" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.1)" stroke-width="1"/>
+<!-- Date labels -->
+<text x="50" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jan 2008</text>
+<text x="190" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jul 2008</text>
+<text x="340" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jan 2009</text>
+<text x="440" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jun 2009</text>
+<!-- Day ticks on timeline -->
+<line x1="50" y1="78" x2="50" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="200" y1="78" x2="200" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="350" y1="78" x2="350" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="460" y1="78" x2="460" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+
+<!-- Bag 1: random scattered draws (showing contamination) -->
+<text x="44" y="138" font-family="DM Mono,monospace" font-size="10" fill="#60a5fa">Bag 1 draws:</text>
+<!-- Drawn samples as scatter dots on timeline -->
+<circle cx="65"  cy="89" r="5" fill="#2563EB" opacity=".9"/>
+<circle cx="130" cy="89" r="5" fill="#2563EB" opacity=".9"/>
+<circle cx="290" cy="89" r="5" fill="#2563EB" opacity=".9"/>
+<circle cx="385" cy="89" r="5" fill="#ef4444" opacity=".95"/><!-- FUTURE sample -->
+<circle cx="420" cy="89" r="5" fill="#2563EB" opacity=".9"/>
+
+<!-- Arrow pointing to contaminant sample -->
+<path d="M 385 110 L 385 142" stroke="#ef4444" stroke-width="1.5" fill="none" marker-end="url(#ah-red)"/>
+<rect x="310" y="148" width="160" height="36" rx="6" fill="rgba(239,68,68,.12)" stroke="rgba(239,68,68,.4)" stroke-width="1.2"/>
+<text x="390" y="163" font-family="DM Mono,monospace" font-size="10" fill="#f87171" text-anchor="middle">⚠ Future date in bag!</text>
+<text x="390" y="178" font-family="DM Mono,monospace" font-size="9" fill="#fca5a5" text-anchor="middle">Label from past ← Feature from future</text>
+
+<!-- Training label arrow (past day d) -->
+<text x="44" y="225" font-family="Inter,sans-serif" font-size="11" fill="var(--ink2)">Training example at day</text>
+<text x="175" y="225" font-family="DM Mono,monospace" font-size="11" fill="#60a5fa">d = Mar 2008</text>
+<text x="285" y="225" font-family="Inter,sans-serif" font-size="11" fill="var(--ink2)">uses</text>
+<text x="44" y="245" font-family="Inter,sans-serif" font-size="11" fill="var(--ink2)">feature drawn from</text>
+<text x="185" y="245" font-family="DM Mono,monospace" font-size="11" fill="#ef4444">day d+180 (Sep 2008)</text>
+
+<!-- Contamination box -->
+<rect x="40" y="264" width="420" height="56" rx="8" fill="rgba(239,68,68,.08)" stroke="rgba(239,68,68,.3)" stroke-width="1.5"/>
+<text x="250" y="283" font-family="DM Mono,monospace" font-size="10" fill="#f87171" text-anchor="middle">LEAKAGE: Future market conditions used to predict past labels</text>
+<text x="250" y="299" font-family="DM Mono,monospace" font-size="10" fill="#fca5a5" text-anchor="middle">Model appears to learn → validation fails silently on new data</text>
+<text x="250" y="315" font-family="DM Mono,monospace" font-size="9" fill="rgba(248,113,113,.7)" text-anchor="middle">Root cause: i.i.d. assumption violated for time-ordered data</text>
+
+<!-- Tree box (left) — contaminated -->
+<rect x="40" y="336" width="420" height="60" rx="8" fill="rgba(239,68,68,.06)" stroke="rgba(239,68,68,.2)" stroke-width="1"/>
+<text x="250" y="357" font-family="DM Mono,monospace" font-size="10" fill="#f87171" text-anchor="middle">Resulting tree: memorizes future patterns, overfits IS</text>
+<text x="250" y="374" font-family="DM Mono,monospace" font-size="10" fill="#fca5a5" text-anchor="middle">OOS performance collapses — patterns no longer exist</text>
+
+<!-- ===== RIGHT PANEL: Temporal Consecutive-Slice (CORRECT) ===== -->
+<rect x="550" y="20" width="470" height="400" rx="12" fill="rgba(52,211,153,.04)" stroke="rgba(52,211,153,.25)" stroke-width="1.5"/>
+<text x="785" y="48" font-family="DM Mono,monospace" font-size="11" fill="#34d399" letter-spacing=".18em" text-anchor="middle">✓  CONSECUTIVE-SLICE TEMPORAL BAGGING  —  CAUSAL</text>
+
+<!-- Timeline bar (right panel) -->
+<rect x="570" y="78" width="430" height="22" rx="4" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.1)" stroke-width="1"/>
+<text x="580" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jan 2008</text>
+<text x="720" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jul 2008</text>
+<text x="870" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jan 2009</text>
+<text x="960" y="74" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">Jun 2009</text>
+<line x1="580" y1="78" x2="580" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="730" y1="78" x2="730" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="880" y1="78" x2="880" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+<line x1="990" y1="78" x2="990" y2="100" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+
+<!-- Bag 1 slice: contiguous block -->
+<rect x="610" y="80" width="140" height="18" rx="3" fill="rgba(52,211,153,.4)" stroke="#34d399" stroke-width="1.5"/>
+<text x="680" y="93" font-family="DM Mono,monospace" font-size="9" fill="#064e3b" text-anchor="middle">Bag 1 · N days</text>
+
+<!-- Bag 2 slice -->
+<rect x="770" y="80" width="120" height="18" rx="3" fill="rgba(96,165,250,.4)" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="830" y="93" font-family="DM Mono,monospace" font-size="9" fill="#1e3a8a" text-anchor="middle">Bag 2 · N days</text>
+
+<!-- Bag 3 slice -->
+<rect x="900" y="80" width="80" height="18" rx="3" fill="rgba(251,146,60,.4)" stroke="#fb923c" stroke-width="1.5"/>
+<text x="940" y="93" font-family="DM Mono,monospace" font-size="9" fill="#7c2d12" text-anchor="middle">Bag 3</text>
+
+<!-- Causality annotation -->
+<text x="574" y="138" font-family="DM Mono,monospace" font-size="10" fill="#34d399">Each bag: randomly selected start date + bag_size consecutive days</text>
+
+<!-- Property boxes -->
+<rect x="570" y="155" width="420" height="30" rx="6" fill="rgba(52,211,153,.08)" stroke="rgba(52,211,153,.25)" stroke-width="1"/>
+<text x="780" y="175" font-family="DM Mono,monospace" font-size="10" fill="#6ee7b7" text-anchor="middle">No future date can appear in a bag training a past-labeled example</text>
+
+<rect x="570" y="194" width="420" height="30" rx="6" fill="rgba(52,211,153,.06)" stroke="rgba(52,211,153,.2)" stroke-width="1"/>
+<text x="780" y="214" font-family="DM Mono,monospace" font-size="10" fill="#6ee7b7" text-anchor="middle">Temporal order within each bag is preserved → autocorrelation intact</text>
+
+<rect x="570" y="233" width="420" height="30" rx="6" fill="rgba(52,211,153,.06)" stroke="rgba(52,211,153,.2)" stroke-width="1"/>
+<text x="780" y="253" font-family="DM Mono,monospace" font-size="10" fill="#6ee7b7" text-anchor="middle">Diversity via different market regimes: crash vs. recovery vs. bull</text>
+
+<!-- Random tree array structure -->
+<text x="574" y="292" font-family="DM Mono,monospace" font-size="10" fill="var(--ink2)">Tree internal representation (4-column array):</text>
+<rect x="570" y="302" width="420" height="80" rx="8" fill="rgba(234,88,12,.06)" stroke="rgba(234,88,12,.25)" stroke-width="1.5"/>
+<!-- array table headers -->
+<text x="600" y="322" font-family="DM Mono,monospace" font-size="9" fill="#fdba74">feature_idx</text>
+<text x="700" y="322" font-family="DM Mono,monospace" font-size="9" fill="#fdba74">split_val</text>
+<text x="790" y="322" font-family="DM Mono,monospace" font-size="9" fill="#fdba74">left_offset</text>
+<text x="890" y="322" font-family="DM Mono,monospace" font-size="9" fill="#fdba74">right_offset</text>
+<!-- row 0: root node -->
+<text x="600" y="340" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)">2 (RSI)</text>
+<text x="700" y="340" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)">42.5</text>
+<text x="790" y="340" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)">1</text>
+<text x="890" y="340" font-family="DM Mono,monospace" font-size="9" fill="var(--ink2)">3</text>
+<!-- row 1: leaf -->
+<text x="600" y="356" font-family="DM Mono,monospace" font-size="9" fill="#34d399">-1 (leaf)</text>
+<text x="700" y="356" font-family="DM Mono,monospace" font-size="9" fill="#34d399">+1 (Long)</text>
+<text x="790" y="356" font-family="DM Mono,monospace" font-size="9" fill="#34d399">—</text>
+<text x="890" y="356" font-family="DM Mono,monospace" font-size="9" fill="#34d399">—</text>
+<!-- row 2 dots -->
+<text x="600" y="372" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">…</text>
+<text x="700" y="372" font-family="DM Mono,monospace" font-size="9" fill="var(--ink3)">…</text>
+<text x="574" y="398" font-family="DM Mono,monospace" font-size="9" fill="rgba(234,88,12,.7)">★ Index arithmetic traversal (no recursion at query time)</text>
+
+</svg>
+</div>
+
+<!-- Legend -->
+<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px;margin-top:12px;border-top:1px solid var(--bdr);font-family:'DM Mono',monospace;font-size:11px;color:var(--ink3);min-width:900px;">
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#ef4444;"></div>IID Bootstrap (leakage)</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#34d399;"></div>Consecutive-Slice Bag (causal)</div>
+  <div style="display:flex;align-items:center;gap:5px;"><div style="width:9px;height:9px;border-radius:2px;background:#EA580C;"></div>★ Tree array structure</div>
+  <span style="margin-left:auto;font-size:9px;color:var(--ink3);">meetdoshi.me · THE SIGNAL ENGINE</span>
+</div>
+
+<div id="tp" style="display:none;position:fixed;max-width:256px;background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;padding:10px 13px;font-size:10px;color:var(--ink2);line-height:1.7;z-index:200;pointer-events:none;font-family:'DM Mono',monospace;white-space:normal;word-break:break-word;box-shadow:0 8px 32px rgba(0,0,0,.5);"></div>
+
+<script>
+let dark = true;
+function toggleTheme() {
+  dark = !dark;
+  document.body.className = dark ? '' : 'light';
+  document.getElementById('themeBtn').textContent = dark ? '🌙' : '☀️';
+}
+if (window.matchMedia('(prefers-color-scheme: light)').matches) toggleTheme();
+const tp = document.getElementById('tp');
+const PAD = 14;
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.style.cursor = 'default';
+  el.addEventListener('mouseenter', e => { tp.textContent = el.dataset.tip; tp.style.left = '-9999px'; tp.style.top = '-9999px'; tp.style.display = 'block'; });
+  el.addEventListener('mousemove', e => {
+    const tw = tp.offsetWidth, th = tp.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let left = e.clientX + PAD, top = e.clientY - th - PAD;
+    if (left + tw > vw - 8) left = e.clientX - tw - PAD;
+    if (top < 8) top = e.clientY + PAD;
+    if (left < 8) left = 8; if (left + tw > vw - 8) left = vw - tw - 8;
+    if (top < 8) top = 8; if (top + th > vh - 8) top = vh - th - 8;
+    tp.style.left = left + 'px'; tp.style.top = top + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tp.style.display = 'none'; });
+});
+</script>
+
+<script>
+(function(){
+  function updateAll(){
+    var svg = document.querySelector('svg');
+
+    // Scale legend proportionally to SVG shrinkage
+    if(svg && svg.viewBox && svg.viewBox.baseVal.width > 0){
+      var vbW = svg.viewBox.baseVal.width;
+      var renderedW = svg.getBoundingClientRect().width;
+      if(renderedW > 0){
+        var scale = Math.min(1, renderedW / vbW);
+        var lgd = document.querySelector('.lgd') || svg.nextElementSibling;
+        if(lgd){
+          lgd.style.fontSize = Math.max(8, 11 * scale).toFixed(1) + 'px';
+          lgd.style.gap      = Math.max(6, 14 * scale).toFixed(1) + 'px';
+        }
+      }
+    }
+
+    // body.scrollHeight shrinks correctly on resize
+    // documentElement.scrollHeight does NOT (it fills iframe viewport) — never use it
+    window.parent.postMessage({type:'iframeResize', h: document.body.scrollHeight + 4}, '*');
+  }
+
+  window.addEventListener('load', function(){ setTimeout(updateAll, 150); });
+  if(window.ResizeObserver){
+    new ResizeObserver(updateAll).observe(document.documentElement);
+  }
+})();
+</script>
+
+</body>
+</html>
